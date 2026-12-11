@@ -14,8 +14,8 @@ npm run build      # outputs dist/
 
 | Route      | Where           | What                                               |
 | ---------- | --------------- | -------------------------------------------------- |
-| `/setup`   | Laptop (hosts)  | Add / bulk paste / edit / delete projects, export & import |
-| `/play`    | Laptop screen   | Pick project → Start timer → pick emoji → Reveal → Next player |
+| `/setup`   | Laptop (hosts)  | Teams, projects per team, round timer, export & import |
+| `/play`    | Laptop screen   | Pick team → pick project → Start timer → pick emoji → Reveal → Next player |
 | `/display` | Projector       | "Project has been selected!", live emoji, timer, reveal |
 
 ## On the day
@@ -35,13 +35,14 @@ Set the laptop display to **Extend** (Win + P), not Duplicate, so the projector 
 - **Round timer** (Setup): presets or custom seconds. Default 1:30. Applies from the next Start timer.
 - **👁 Peek** (Play): the project name is blurred on the laptop until you peek.
 - **⏸ Pause / ▶ Resume** and **+30s** (Play): freeze the clock, or add time. +30s also reopens a round after time's up.
-- **🎞 Show recap** (Play, between rounds): every revealed round's emoji and project on the display.
-- **Clear recap** (Setup): clear the history after your dry run.
+- **Teams** (Setup): ENT, GNO and BIZ by default; add, rename or delete. Every project belongs to a team.
+  On Play, a player picks their team first and **only sees that team's projects**. The display never
+  shows the team until the reveal. Projects with no team are hidden from players (Setup warns about them).
 
 ## Deploy (Netlify)
 
 - **Drag & drop:** `npm run build`, then drop the `dist/` folder on Netlify.
-- **From git:** base directory `pictionary`, build command `npm run build`, publish `dist`
-  (already set in `netlify.toml`).
+- **From git:** connect the repo; build command `npm run build`, publish `dist`
+  (already set in `netlify.toml`, leave the base directory empty).
 
 `public/_redirects` makes `/play` and `/display` load directly.

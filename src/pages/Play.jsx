@@ -7,11 +7,9 @@ import {
   BONUS_SECONDS,
   addBonusTime,
   addEmoji,
-  hideRecap,
   isPaused,
   pauseTimer,
   resumeTimer,
-  showRecap,
   clearEmojis,
   formatTime,
   removeEmojiAt,
@@ -29,47 +27,87 @@ function Timer({ seconds, total }) {
   return <span className={`timer ${s <= 10 ? 'urgent' : ''} ${s === 0 ? 'done' : ''}`}>{formatTime(s)}</span>;
 }
 
-function PickProject({ projects }) {
+/** Step 1: pick your team. Step 2: pick a project from that team only. */
+function PickProject({ projects, teams }) {
+  const [teamId, setTeamId] = useState(null);
   const [showPlayed, setShowPlayed] = useState(true);
-  const visible = showPlayed ? projects : projects.filter((p) => !p.played);
+  const team = teams.find((t) => t.id === teamId);
+  const noTeamCount = projects.filter((p) => !teams.some((t) => t.id === p.teamId)).length;
 
-  if (projects.length === 0) {
+  if (projects.length === 0 || teams.length === 0) {
     return (
       <section className="card">
-        <h2>No projects yet</h2>
+        <h2>{teams.length === 0 ? 'No teams yet' : 'No projects yet'}</h2>
         <p className="muted">
-          Add the 2026 projects first in <Link to="/setup">Setup</Link>.
+          Add the teams and 2026 projects first in <Link to="/setup">Setup</Link>.
         </p>
       </section>
     );
   }
 
+  if (!team) {
+    return (
+      <section>
+        <h2>Which team are you?</h2>
+        <div className="team-grid">
+          {teams.map((t) => {
+            const left = projects.filter((p) => p.teamId === t.id && !p.played).length;
+            return (
+              <button key={t.id} className="team-card" onClick={() => setTeamId(t.id)}>
+                <span className="team-card-name">{t.name}</span>
+                <span className="muted small">{left} project{left === 1 ? '' : 's'} left</span>
+              </button>
+            );
+          })}
+        </div>
+        {noTeamCount > 0 && (
+          <p className="small warn-text">
+            ⚠ Host: {noTeamCount} project{noTeamCount === 1 ? ' has' : 's have'} no team, so players can't pick{' '}
+            {noTeamCount === 1 ? 'it' : 'them'}. Fix it in <Link to="/setup">Setup</Link>.
+          </p>
+        )}
+      </section>
+    );
+  }
+
+  const teamProjects = projects.filter((p) => p.teamId === team.id);
+  const visible = showPlayed ? teamProjects : teamProjects.filter((p) => !p.played);
+
   return (
     <section>
       <div className="row spread">
-        <h2>Pick your project (keep it secret 🤫)</h2>
+        <div className="row">
+          <button className="btn small ghost" onClick={() => setTeamId(null)}>← Teams</button>
+          <h2>
+            <span className="gold">{team.name}</span>: pick your project (keep it secret 🤫)
+          </h2>
+        </div>
         <label className="muted small check">
           <input type="checkbox" checked={showPlayed} onChange={(e) => setShowPlayed(e.target.checked)} /> show played
         </label>
       </div>
-      <div className="project-grid">
-        {visible.map((p) => (
-          <button
-            key={p.id}
-            className={`project-card ${p.played ? 'played' : ''}`}
-            onClick={() => selectProject(p.id)}
-          >
-            {p.name}
-            {p.played && <span className="tag">played</span>}
-          </button>
-        ))}
-      </div>
+      {visible.length === 0 ? (
+        <p className="muted">No {showPlayed ? '' : 'unplayed '}projects for {team.name} yet.</p>
+      ) : (
+        <div className="project-grid">
+          {visible.map((p) => (
+            <button
+              key={p.id}
+              className={`project-card ${p.played ? 'played' : ''}`}
+              onClick={() => selectProject(p.id)}
+            >
+              {p.name}
+              {p.played && <span className="tag">played</span>}
+            </button>
+          ))}
+        </div>
+      )}
     </section>
   );
 }
 
 export default function Play() {
-  const { projects, round, settings, history, screen } = useGame();
+  const { projects, teams, round, settings } = useGame();
   const now = useNow();
   const project = projects.find((p) => p.id === round.projectId);
   const left = secondsLeft(round, now);
@@ -86,16 +124,12 @@ export default function Play() {
   // The selected project was deleted in Setup: fall back to picking.
   const status = round.status !== 'idle' && !project ? 'idle' : round.status;
   const nameVisible = showName || status === 'revealed';
-  const canRecap = history.length > 0 && (status === 'idle' || status === 'revealed');
 
   return (
     <main className="page">
       <div className="row spread">
         <p className="muted mono">$ git commit -m "🤔"</p>
         <div className="row">
-          {canRecap && screen !== 'recap' && (
-            <button className="btn small" onClick={showRecap}>🎞 Show recap ({history.length})</button>
-          )}
           <button className="btn small ghost" onClick={openDisplay}>Open display ↗</button>
           {status !== 'idle' && (
             <button
@@ -108,16 +142,7 @@ export default function Play() {
         </div>
       </div>
 
-      {screen === 'recap' && (
-        <section className="card row spread recap-banner">
-          <span>
-            🎞 The display is showing the <b>recap</b> of {history.length} round{history.length === 1 ? '' : 's'}.
-          </span>
-          <button className="btn small primary" onClick={hideRecap}>Back to the game</button>
-        </section>
-      )}
-
-      {status === 'idle' && <PickProject projects={projects} />}
+      {status === 'idle' && <PickProject projects={projects} teams={teams} />}
 
       {status !== 'idle' && project && (
         <>

@@ -28,11 +28,17 @@ const EMPTY_ROUND = {
 };
 // status: 'idle' -> 'selected' -> 'running' -> 'revealed'
 // "Time's up" is derived: status === 'running', not paused, and now >= endsAt.
-// screen: 'game' | 'recap' (what the display shows)
-// history: one entry per reveal, for the recap screen
 
 const DEFAULT_SETTINGS = { roundSeconds: DEFAULT_ROUND_SECONDS };
-const DEFAULT_STATE = { projects: [], round: EMPTY_ROUND, settings: DEFAULT_SETTINGS, history: [], screen: 'game' };
+// Editable in Setup. Projects point at a team by id; teamId null = "No team".
+const DEFAULT_TEAMS = [
+  { id: 'ent', name: 'ENT' },
+  { id: 'gno', name: 'GNO' },
+  { id: 'biz', name: 'BIZ' },
+];
+const DEFAULT_STATE = {
+  projects: [], teams: DEFAULT_TEAMS, round: EMPTY_ROUND, settings: DEFAULT_SETTINGS,
+};
 
 let cachedRaw;
 let cachedState = DEFAULT_STATE;
@@ -44,11 +50,12 @@ function read() {
   try {
     const parsed = raw ? JSON.parse(raw) : {};
     cachedState = {
-      projects: Array.isArray(parsed.projects) ? parsed.projects : [],
+      projects: Array.isArray(parsed.projects)
+        ? parsed.projects.map((p) => ({ ...p, teamId: p.teamId ?? null }))
+        : [],
+      teams: Array.isArray(parsed.teams) ? parsed.teams : DEFAULT_TEAMS,
       round: { ...EMPTY_ROUND, ...(parsed.round || {}) },
       settings: { roundSeconds: clampSeconds(parsed.settings?.roundSeconds ?? DEFAULT_ROUND_SECONDS) },
-      history: Array.isArray(parsed.history) ? parsed.history : [],
-      screen: parsed.screen === 'recap' ? 'recap' : 'game',
     };
   } catch {
     cachedState = DEFAULT_STATE;
@@ -104,19 +111,71 @@ const newId = () =>
 
 const cleanName = (name) => String(name ?? '').trim().replace(/\s+/g, ' ');
 
+// ---------- Teams ----------
+
+export const teamName = (teams, teamId) => teams.find((t) => t.id === teamId)?.name ?? null;
+
+export function addTeam(name) {
+  const clean = cleanName(name);
+  if (!clean) return;
+  update((s) =>
+    s.teams.some((t) => t.name.toLowerCase() === clean.toLowerCase())
+      ? s
+      : { ...s, teams: [...s.teams, { id: newId(), name: clean }] },
+  );
+}
+
+export function renameTeam(id, name) {
+  const clean = cleanName(name);
+  if (!clean) return;
+  update((s) => ({ ...s, teams: s.teams.map((t) => (t.id === id ? { ...t, name: clean } : t)) }));
+}
+
+/** Deleting a team keeps its projects; they move to "No team". */
+export function deleteTeam(id) {
+  update((s) => ({
+    ...s,
+    teams: s.teams.filter((t) => t.id !== id),
+    projects: s.projects.map((p) => (p.teamId === id ? { ...p, teamId: null } : p)),
+  }));
+}
+
+export function setProjectTeam(projectId, teamId) {
+  update((s) => ({
+    ...s,
+    projects: s.projects.map((p) => (p.id === projectId ? { ...p, teamId: teamId || null } : p)),
+  }));
+}
+
 // ---------- Projects ----------
 
-export function addProjects(names) {
+/**
+ * items: project names, or { name, team } where team is a team *name*
+ * (from an export file; missing teams are created) or null for "No team".
+ * Plain names, and items without a team, go to defaultTeamId.
+ * Duplicate project names are skipped.
+ */
+export function addProjects(items, defaultTeamId = null) {
   update((s) => {
+    const teams = [...s.teams];
+    const teamIdFor = (team) => {
+      if (team === null) return null; // exported as "No team": keep it that way
+      const clean = cleanName(team);
+      if (!clean) return defaultTeamId;
+      let t = teams.find((x) => x.name.toLowerCase() === clean.toLowerCase());
+      if (!t) teams.push((t = { id: newId(), name: clean }));
+      return t.id;
+    };
     const existing = new Set(s.projects.map((p) => p.name.toLowerCase()));
     const added = [];
-    for (const n of names) {
-      const name = cleanName(n);
+    for (const item of items) {
+      const name = cleanName(typeof item === 'string' ? item : item?.name);
       if (!name || existing.has(name.toLowerCase())) continue;
       existing.add(name.toLowerCase());
-      added.push({ id: newId(), name, played: false });
+      const teamId = typeof item === 'string' ? defaultTeamId : teamIdFor(item.team);
+      added.push({ id: newId(), name, teamId: teamId ?? null, played: false });
     }
-    return { ...s, projects: [...s.projects, ...added] };
+    return { ...s, teams, projects: [...s.projects, ...added] };
   });
 }
 
@@ -153,23 +212,47 @@ export function clearAllProjects() {
 }
 
 export function exportProjects() {
+  const { projects, teams } = read();
   return JSON.stringify(
-    { type: 'emoji-pictionary-projects', projects: read().projects.map((p) => p.name) },
+    {
+      type: 'emoji-pictionary-projects',
+      version: 2,
+      teams: teams.map((t) => t.name),
+      projects: projects.map((p) => ({ name: p.name, team: teamName(teams, p.teamId) })),
+    },
     null,
     2,
   );
 }
 
-/** Accepts our export format, a plain JSON array of names, or one name per line. */
+/**
+ * Parses an import file into addProjects() items and team names.
+ * Accepts our export (old: names only; new: names + teams), a plain JSON
+ * array, or one name per line.
+ */
 export function parseImport(text) {
   try {
     const data = JSON.parse(text);
     const list = Array.isArray(data) ? data : data?.projects;
-    if (Array.isArray(list)) return list.map((x) => (typeof x === 'string' ? x : x?.name)).filter(Boolean);
+    if (Array.isArray(list)) {
+      return {
+        teams: Array.isArray(data?.teams) ? data.teams.filter((t) => typeof t === 'string') : [],
+        items: list
+          .map((x) => (typeof x === 'string' ? x : x?.name ? { name: x.name, team: x.team } : null))
+          .filter(Boolean),
+      };
+    }
   } catch {
     /* not JSON: fall through to plain lines */
   }
-  return text.split(/\r?\n/);
+  return { teams: [], items: text.split(/\r?\n/) };
+}
+
+/** Import: create the file's teams (even empty ones), then add its projects. */
+export function importProjects(text, defaultTeamId) {
+  const { teams, items } = parseImport(text);
+  teams.forEach(addTeam);
+  addProjects(items, defaultTeamId);
 }
 
 // ---------- Settings ----------
@@ -182,7 +265,7 @@ export function setRoundSeconds(seconds) {
 // ---------- Round ----------
 
 export function selectProject(projectId) {
-  update((s) => ({ ...s, screen: 'game', round: { ...EMPTY_ROUND, status: 'selected', projectId } }));
+  update((s) => ({ ...s, round: { ...EMPTY_ROUND, status: 'selected', projectId } }));
 }
 
 export function startTimer() {
@@ -258,7 +341,6 @@ export function reveal() {
       ...s,
       projects: s.projects.map((p) => (p.id === project.id ? { ...p, played: true } : p)),
       round: { ...s.round, status: 'revealed', pausedRemaining: null },
-      history: [...s.history, { id: newId(), name: project.name, emojis: s.round.emojis, revealedAt: Date.now() }],
     };
   });
 }
@@ -266,18 +348,4 @@ export function reveal() {
 /** Next round, or abandon the current one. */
 export function resetRound() {
   update((s) => ({ ...s, round: EMPTY_ROUND }));
-}
-
-// ---------- Recap ----------
-
-export function showRecap() {
-  update((s) => ({ ...s, screen: 'recap' }));
-}
-
-export function hideRecap() {
-  update((s) => ({ ...s, screen: 'game' }));
-}
-
-export function clearHistory() {
-  update((s) => ({ ...s, history: [], screen: 'game' }));
 }
