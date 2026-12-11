@@ -12,7 +12,7 @@ export default function Home() {
         Emoji Project <span className="gold">Pictionary</span>
       </h1>
       <p className="lead">
-        Pick a 2026 project, describe it using only emoji, and let the room guess. You have one minute.
+        Pick a 2026 project, describe it using only emoji, and let the room guess. You have 1 minute 30 seconds.
       </p>
 
       <ol className="steps">

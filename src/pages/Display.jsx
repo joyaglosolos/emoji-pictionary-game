@@ -1,4 +1,15 @@
+import { useEffect, useRef } from 'react';
+import { fireConfetti } from '../celebrate.js';
 import { secondsLeft, useGame, useNow } from '../store.js';
+
+/** Confetti only when the round *changes* to revealed, not on a page refresh. */
+function useConfettiOnReveal(status) {
+  const prev = useRef(status);
+  useEffect(() => {
+    if (status === 'revealed' && prev.current !== 'revealed') fireConfetti();
+    prev.current = status;
+  }, [status]);
+}
 
 function emojiSizeClass(count) {
   if (count <= 3) return 'xl';
@@ -31,6 +42,7 @@ export default function Display() {
   const project = projects.find((p) => p.id === round.projectId);
   const left = secondsLeft(round, now);
   const status = round.status !== 'idle' && !project ? 'idle' : round.status;
+  useConfettiOnReveal(status);
 
   return (
     <main className="display">

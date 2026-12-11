@@ -7,7 +7,7 @@ import { useEffect, useState, useSyncExternalStore } from 'react';
 const KEY = 'emoji-pictionary:v1';
 const LOCAL_EVENT = 'emoji-pictionary:change';
 
-export const ROUND_SECONDS = 60;
+export const ROUND_SECONDS = 90;
 
 const EMPTY_ROUND = { status: 'idle', projectId: null, emojis: [], endsAt: null };
 // status: 'idle' -> 'selected' -> 'running' -> 'revealed'

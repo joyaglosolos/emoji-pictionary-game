@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import EmojiPicker from 'emoji-picker-react';
 import { openDisplay } from '../App.jsx';
+import { playFanfare } from '../celebrate.js';
 import {
   ROUND_SECONDS,
   addEmoji,
@@ -174,7 +175,15 @@ export default function Play() {
 
           {(running || timeUp) && (
             <div className="row center">
-              <button className="btn gold big" onClick={reveal}>🏆 Reveal the project</button>
+              <button
+                className="btn gold big"
+                onClick={() => {
+                  reveal();
+                  playFanfare();
+                }}
+              >
+                🏆 Reveal the project
+              </button>
             </div>
           )}
 
