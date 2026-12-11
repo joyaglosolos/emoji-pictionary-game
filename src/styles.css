@@ -1,10 +1,10 @@
 :root {
-  --bg: #0d1117;
-  --bg-2: #161b22;
-  --bg-3: #21262d;
-  --border: #30363d;
+  --bg: #130c24;
+  --bg-2: #1d1535;
+  --bg-3: #2a1f4a;
+  --border: #3d2f66;
   --text: #e6edf3;
-  --muted: #8b949e;
+  --muted: #a49cc0;
   --green: #3fb950;
   --red: #f85149;
   --blue: #58a6ff;
@@ -90,7 +90,7 @@ textarea { resize: vertical; font-family: var(--mono); font-size: 0.9rem; }
   padding: 0.55rem 1rem; border-radius: 6px; border: 1px solid var(--border);
   background: var(--bg-3); color: var(--text); transition: background 0.15s, transform 0.05s;
 }
-.btn:hover:not(:disabled) { background: #30363d; }
+.btn:hover:not(:disabled) { background: #3d2f66; }
 .btn:active:not(:disabled) { transform: translateY(1px); }
 .btn:disabled { opacity: 0.45; cursor: not-allowed; }
 .btn.primary { background: #238636; border-color: #2ea043; color: #fff; }
@@ -149,7 +149,7 @@ textarea { resize: vertical; font-family: var(--mono); font-size: 0.9rem; }
 /* ---------- display (projector) ---------- */
 .display {
   min-height: 100vh; padding: 3vh 4vw; position: relative; overflow: hidden;
-  background: radial-gradient(ellipse at top, #161b22 0%, var(--bg) 70%);
+  background: radial-gradient(ellipse at top, #2b1a52 0%, var(--bg) 70%);
   display: flex; flex-direction: column;
 }
 .display-corner { position: absolute; top: 2vh; left: 2vw; font-size: 1rem; }
@@ -246,4 +246,17 @@ h3 { font-family: var(--mono); font-size: 1rem; margin: 1rem 0 0.3rem; color: va
 .reveal-team {
   font-size: clamp(1rem, 2.2vw, 1.8rem) !important; color: var(--muted); margin: -0.3em 0 0.6em;
   padding: 0.1em 0.8em; border: 1px solid var(--border); border-radius: 999px;
+}
+
+/* Emoji picker tinted to the violet theme */
+.picker-wrap [data-epr-part='root'] {
+  --epr-dark-bg-color: var(--bg-2);
+  --epr-dark-category-label-bg-color: var(--bg-2);
+  --epr-dark-picker-border-color: var(--border);
+  --epr-dark-search-input-bg-color: var(--bg-3);
+  --epr-dark-search-input-bg-color-active: var(--bg-3);
+  --epr-dark-hover-bg-color: var(--border);
+  --epr-dark-focus-bg-color: var(--border);
+  --epr-dark-emoji-variation-picker-bg-color: var(--bg-3);
+  --epr-dark-reactions-bg-color: var(--bg-2);
 }
