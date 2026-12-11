@@ -7,13 +7,32 @@ import { useEffect, useState, useSyncExternalStore } from 'react';
 const KEY = 'emoji-pictionary:v1';
 const LOCAL_EVENT = 'emoji-pictionary:change';
 
-export const ROUND_SECONDS = 90;
+export const DEFAULT_ROUND_SECONDS = 90;
+export const MIN_ROUND_SECONDS = 10;
+export const MAX_ROUND_SECONDS = 600;
 
-const EMPTY_ROUND = { status: 'idle', projectId: null, emojis: [], endsAt: null };
+const clampSeconds = (n) => {
+  const v = Math.round(Number(n));
+  if (!Number.isFinite(v)) return DEFAULT_ROUND_SECONDS;
+  return Math.min(MAX_ROUND_SECONDS, Math.max(MIN_ROUND_SECONDS, v));
+};
+
+export const formatTime = (secs) => `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`;
+
+export const BONUS_SECONDS = 30;
+
+const EMPTY_ROUND = {
+  status: 'idle', projectId: null, emojis: [], endsAt: null,
+  pausedRemaining: null, // ms left when paused; null while the clock runs
+  bonusAt: null, // when +30s was last added (the display flashes it)
+};
 // status: 'idle' -> 'selected' -> 'running' -> 'revealed'
-// "Time's up" is derived: status === 'running' and now >= endsAt.
+// "Time's up" is derived: status === 'running', not paused, and now >= endsAt.
+// screen: 'game' | 'recap' (what the display shows)
+// history: one entry per reveal, for the recap screen
 
-const DEFAULT_STATE = { projects: [], round: EMPTY_ROUND };
+const DEFAULT_SETTINGS = { roundSeconds: DEFAULT_ROUND_SECONDS };
+const DEFAULT_STATE = { projects: [], round: EMPTY_ROUND, settings: DEFAULT_SETTINGS, history: [], screen: 'game' };
 
 let cachedRaw;
 let cachedState = DEFAULT_STATE;
@@ -27,6 +46,9 @@ function read() {
     cachedState = {
       projects: Array.isArray(parsed.projects) ? parsed.projects : [],
       round: { ...EMPTY_ROUND, ...(parsed.round || {}) },
+      settings: { roundSeconds: clampSeconds(parsed.settings?.roundSeconds ?? DEFAULT_ROUND_SECONDS) },
+      history: Array.isArray(parsed.history) ? parsed.history : [],
+      screen: parsed.screen === 'recap' ? 'recap' : 'game',
     };
   } catch {
     cachedState = DEFAULT_STATE;
@@ -71,8 +93,11 @@ export function useNow(ms = 200) {
 
 export function secondsLeft(round, now) {
   if (round.status !== 'running' || !round.endsAt) return null;
-  return Math.max(0, Math.ceil((round.endsAt - now) / 1000));
+  const ms = round.pausedRemaining ?? round.endsAt - now;
+  return Math.max(0, Math.ceil(ms / 1000));
 }
+
+export const isPaused = (round) => round.status === 'running' && round.pausedRemaining != null;
 
 const newId = () =>
   (crypto.randomUUID && crypto.randomUUID()) || `${Date.now()}-${Math.random().toString(36).slice(2)}`;
@@ -106,6 +131,7 @@ export function renameProject(id, name) {
 
 export function deleteProject(id) {
   update((s) => ({
+    ...s,
     projects: s.projects.filter((p) => p.id !== id),
     round: s.round.projectId === id ? EMPTY_ROUND : s.round,
   }));
@@ -123,7 +149,7 @@ export function resetAllPlayed() {
 }
 
 export function clearAllProjects() {
-  write({ projects: [], round: EMPTY_ROUND });
+  update((s) => ({ ...s, projects: [], round: EMPTY_ROUND }));
 }
 
 export function exportProjects() {
@@ -146,21 +172,66 @@ export function parseImport(text) {
   return text.split(/\r?\n/);
 }
 
+// ---------- Settings ----------
+
+/** Round length in seconds; takes effect on the next "Start timer". */
+export function setRoundSeconds(seconds) {
+  update((s) => ({ ...s, settings: { ...s.settings, roundSeconds: clampSeconds(seconds) } }));
+}
+
 // ---------- Round ----------
 
 export function selectProject(projectId) {
-  update((s) => ({ ...s, round: { ...EMPTY_ROUND, status: 'selected', projectId } }));
+  update((s) => ({ ...s, screen: 'game', round: { ...EMPTY_ROUND, status: 'selected', projectId } }));
 }
 
 export function startTimer() {
   update((s) => ({
     ...s,
-    round: { ...s.round, status: 'running', endsAt: Date.now() + ROUND_SECONDS * 1000 },
+    round: {
+      ...s.round,
+      status: 'running',
+      endsAt: Date.now() + s.settings.roundSeconds * 1000,
+      pausedRemaining: null,
+      bonusAt: null,
+    },
   }));
 }
 
+/** Freeze the clock (only while time is left). */
+export function pauseTimer() {
+  update((s) => {
+    const r = s.round;
+    const left = r.endsAt - Date.now();
+    if (r.status !== 'running' || r.pausedRemaining != null || left <= 0) return s;
+    return { ...s, round: { ...r, pausedRemaining: left } };
+  });
+}
+
+export function resumeTimer() {
+  update((s) => {
+    const r = s.round;
+    if (r.status !== 'running' || r.pausedRemaining == null) return s;
+    return { ...s, round: { ...r, endsAt: Date.now() + r.pausedRemaining, pausedRemaining: null } };
+  });
+}
+
+/** Add 30s. Works while paused, and after time's up (it reopens the round). */
+export function addBonusTime() {
+  update((s) => {
+    const r = s.round;
+    if (r.status !== 'running') return s;
+    const bonus = BONUS_SECONDS * 1000;
+    const next =
+      r.pausedRemaining != null
+        ? { pausedRemaining: r.pausedRemaining + bonus }
+        : { endsAt: Math.max(r.endsAt, Date.now()) + bonus };
+    return { ...s, round: { ...r, ...next, bonusAt: Date.now() } };
+  });
+}
+
 function canEditEmojis(round) {
-  return round.status === 'running' && Date.now() < round.endsAt;
+  return round.status === 'running' && round.pausedRemaining == null && Date.now() < round.endsAt;
 }
 
 export function addEmoji(emoji) {
@@ -180,13 +251,33 @@ export function clearEmojis() {
 }
 
 export function reveal() {
-  update((s) => ({
-    projects: s.projects.map((p) => (p.id === s.round.projectId ? { ...p, played: true } : p)),
-    round: { ...s.round, status: 'revealed' },
-  }));
+  update((s) => {
+    const project = s.projects.find((p) => p.id === s.round.projectId);
+    if (s.round.status === 'revealed' || !project) return s; // ignore double clicks
+    return {
+      ...s,
+      projects: s.projects.map((p) => (p.id === project.id ? { ...p, played: true } : p)),
+      round: { ...s.round, status: 'revealed', pausedRemaining: null },
+      history: [...s.history, { id: newId(), name: project.name, emojis: s.round.emojis, revealedAt: Date.now() }],
+    };
+  });
 }
 
 /** Next round, or abandon the current one. */
 export function resetRound() {
   update((s) => ({ ...s, round: EMPTY_ROUND }));
+}
+
+// ---------- Recap ----------
+
+export function showRecap() {
+  update((s) => ({ ...s, screen: 'recap' }));
+}
+
+export function hideRecap() {
+  update((s) => ({ ...s, screen: 'game' }));
+}
+
+export function clearHistory() {
+  update((s) => ({ ...s, history: [], screen: 'game' }));
 }

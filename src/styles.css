@@ -200,3 +200,40 @@ textarea { resize: vertical; font-family: var(--mono); font-size: 0.9rem; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+.timer.small-timer { font-size: 1.6rem; }
+
+/* ---------- peek / timer controls (play) ---------- */
+.hidden-name { filter: blur(14px); user-select: none; transition: filter 0.2s; }
+.timer-box { display: flex; flex-direction: column; align-items: flex-end; gap: 0.4rem; }
+.recap-banner { border-color: var(--gold); }
+
+/* ---------- pause / bonus (display) ---------- */
+.blue { color: var(--blue); }
+.big-timer.paused { color: var(--blue); animation: pulse 1.6s infinite; }
+.timer-wrap { position: relative; }
+.bonus-flash {
+  position: absolute; right: 0; top: 100%; font-family: var(--mono); font-weight: 800;
+  font-size: clamp(1.5rem, 3.5vw, 3rem); color: var(--gold); animation: bonus 1.8s ease-out forwards;
+}
+@keyframes bonus {
+  0% { transform: translateY(10px) scale(0.6); opacity: 0; }
+  15% { transform: translateY(0) scale(1.15); opacity: 1; }
+  70% { opacity: 1; }
+  100% { transform: translateY(-30px); opacity: 0; }
+}
+
+/* ---------- recap (display) ---------- */
+.recap { flex: 1; display: flex; flex-direction: column; min-height: 0; padding-top: 3vh; }
+.recap > .mono { margin: 0; font-size: clamp(1rem, 1.8vw, 1.4rem); text-align: center; }
+.recap-title { text-align: center; font-size: clamp(2rem, 5vw, 4.5rem); margin: 0.1em 0 0.4em; }
+.recap-grid { flex: 1; display: grid; gap: 1.6vh 1.6vw; min-height: 0; }
+.recap-card {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.6vh;
+  min-height: 0; overflow: hidden; padding: 1.2vh 1vw; text-align: center;
+  background: var(--bg-2); border: 1px solid var(--border); border-radius: 14px;
+  animation: pop 0.5s cubic-bezier(0.2, 1.4, 0.4, 1) both;
+}
+.recap-emojis { font-family: var(--emoji); line-height: 1.15; word-break: break-all; font-size: var(--re); }
+.recap-name { font-family: var(--mono); font-weight: 700; color: var(--gold); font-size: var(--rn); }
+.recap-emojis.many { font-size: calc(var(--re) * 0.6); }

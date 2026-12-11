@@ -1,6 +1,11 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
+  MAX_ROUND_SECONDS,
+  MIN_ROUND_SECONDS,
   addProjects,
+  clearHistory,
+  formatTime,
+  setRoundSeconds,
   clearAllProjects,
   deleteProject,
   exportProjects,
@@ -10,6 +15,57 @@ import {
   setPlayed,
   useGame,
 } from '../store.js';
+
+const PRESETS = [60, 90, 120, 180];
+
+function RoundTimerSetting({ seconds }) {
+  const [custom, setCustom] = useState(String(seconds));
+  useEffect(() => setCustom(String(seconds)), [seconds]);
+  const dirty = Number(custom) !== seconds;
+
+  return (
+    <section className="card">
+      <div className="row spread">
+        <h2>Round timer</h2>
+        <span className="timer small-timer">{formatTime(seconds)}</span>
+      </div>
+      <div className="row">
+        {PRESETS.map((p) => (
+          <button
+            key={p}
+            className={`btn small ${p === seconds ? 'primary' : ''}`}
+            onClick={() => setRoundSeconds(p)}
+          >
+            {formatTime(p)}
+          </button>
+        ))}
+      </div>
+      <form
+        className="row"
+        onSubmit={(e) => {
+          e.preventDefault();
+          setRoundSeconds(custom);
+        }}
+      >
+        <label className="muted small" htmlFor="custom-seconds">Custom (seconds)</label>
+        <input
+          id="custom-seconds"
+          type="number"
+          min={MIN_ROUND_SECONDS}
+          max={MAX_ROUND_SECONDS}
+          step={1}
+          style={{ width: '7rem' }}
+          value={custom}
+          onChange={(e) => setCustom(e.target.value)}
+        />
+        <button className="btn small" type="submit" disabled={!dirty || custom === ''}>Set</button>
+      </form>
+      <p className="muted small">
+        Applies from the next <b>Start timer</b>. A round already running keeps its time.
+      </p>
+    </section>
+  );
+}
 
 function ProjectRow({ project }) {
   const [editing, setEditing] = useState(false);
@@ -66,7 +122,7 @@ function ProjectRow({ project }) {
 }
 
 export default function Setup() {
-  const { projects } = useGame();
+  const { projects, settings, history } = useGame();
   const [single, setSingle] = useState('');
   const [bulk, setBulk] = useState('');
   const fileRef = useRef(null);
@@ -97,6 +153,23 @@ export default function Setup() {
       </p>
 
       <div className="grid-2">
+        <div>
+        <RoundTimerSetting seconds={settings.roundSeconds} />
+        <section className="card">
+          <div className="row spread">
+            <h2>Recap history</h2>
+            <button
+              className="btn small danger"
+              disabled={!history.length}
+              onClick={() => confirm('Clear the recap history? (Do this after your dry run.)') && clearHistory()}
+            >
+              Clear recap ({history.length})
+            </button>
+          </div>
+          <p className="muted small">
+            Every reveal is saved for the recap screen. Clear it after testing so only the real rounds show.
+          </p>
+        </section>
         <section className="card">
           <h2>Add a project</h2>
           <form
@@ -144,6 +217,7 @@ export default function Setup() {
             <input ref={fileRef} type="file" accept=".json,.txt,application/json,text/plain" hidden onChange={importFile} />
           </div>
         </section>
+        </div>
 
         <section className="card">
           <div className="row spread">

@@ -28,6 +28,16 @@ npm run build      # outputs dist/
 
 Both windows must be in the **same browser** on the **same site URL**. They sync through localStorage.
 
+Set the laptop display to **Extend** (Win + P), not Duplicate, so the projector never shows the Play page.
+
+## Host controls
+
+- **Round timer** (Setup): presets or custom seconds. Default 1:30. Applies from the next Start timer.
+- **👁 Peek** (Play): the project name is blurred on the laptop until you peek.
+- **⏸ Pause / ▶ Resume** and **+30s** (Play): freeze the clock, or add time. +30s also reopens a round after time's up.
+- **🎞 Show recap** (Play, between rounds): every revealed round's emoji and project on the display.
+- **Clear recap** (Setup): clear the history after your dry run.
+
 ## Deploy (Netlify)
 
 - **Drag & drop:** `npm run build`, then drop the `dist/` folder on Netlify.
